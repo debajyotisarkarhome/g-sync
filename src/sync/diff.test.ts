@@ -42,6 +42,16 @@ describe("diff", () => {
     expect(run([L("a.md", "x")], [], base)).toEqual([{ type: "deleteLocal", path: "a.md" }]);
   });
 
+  test("local edited while remote deleted -> upload (keep edit)", () => {
+    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
+    expect(run([L("a.md", "new")], [], base)).toEqual([{ type: "upload", path: "a.md" }]);
+  });
+
+  test("remote edited while local deleted -> download (keep edit)", () => {
+    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
+    expect(run([], [R("a.md", "new")], base)).toEqual([{ type: "download", path: "a.md" }]);
+  });
+
   test("conflict, local newer -> upload", () => {
     const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
     expect(run([L("a.md", "lnew", 200)], [R("a.md", "rnew", 100)], base)).toEqual([{ type: "upload", path: "a.md" }]);
