@@ -1,0 +1,139 @@
+import { diff } from "./diff";
+import { applyActionToManifest } from "./manifest";
+import { scanLocal, VaultAdapterLike } from "./localScanner";
+import { scanRemote } from "./remoteScanner";
+import { DriveClient } from "../drive/driveClient";
+import { IgnoreFilter } from "../ignore";
+import { Action, Manifest } from "./types";
+
+export interface WriteAdapterLike extends VaultAdapterLike {
+  writeBinary(path: string, data: ArrayBuffer): Promise<void>;
+  remove(path: string): Promise<void>;
+  mkdir(path: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
+}
+
+export interface EngineDeps {
+  adapter: WriteAdapterLike;
+  client: DriveClient;
+  ignore: IgnoreFilter;
+  rootName: string;
+  loadManifest: () => Manifest;
+  saveManifest: (m: Manifest) => Promise<void>;
+  log?: (msg: string) => void;
+}
+
+export interface SyncResult {
+  uploaded: number; downloaded: number;
+  deletedLocal: number; deletedRemote: number; skipped: boolean;
+}
+
+export class SyncEngine {
+  private running = false;
+  constructor(private deps: EngineDeps) {}
+
+  get isRunning() { return this.running; }
+
+  async sync(): Promise<SyncResult> {
+    const empty: SyncResult = { uploaded: 0, downloaded: 0, deletedLocal: 0, deletedRemote: 0, skipped: false };
+    if (this.running) return { ...empty, skipped: true };
+    this.running = true;
+    try {
+      return await this.run(empty);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async run(res: SyncResult): Promise<SyncResult> {
+    const { adapter, client, ignore, rootName, loadManifest, saveManifest, log } = this.deps;
+    const rootId = await client.ensureRootFolder(rootName);
+
+    const local = await scanLocal(adapter, ignore);
+    const remote = await scanRemote(client, rootId);
+    let manifest = loadManifest();
+
+    const actions = diff(local, remote.files, manifest);
+    log?.(`g-sync: ${actions.length} change(s) to apply`);
+
+    const folderIds = remote.folderIds; // mutated as we create folders
+
+    for (const action of actions) {
+      const newId = await this.apply(action, local, remote.files, folderIds, rootId);
+      manifest = applyActionToManifest(manifest, action, local, remote.files, newId);
+      await saveManifest(manifest); // persist after EACH action -> resumable
+      this.tally(res, action);
+    }
+    return res;
+  }
+
+  private tally(res: SyncResult, a: Action) {
+    if (a.type === "upload") res.uploaded++;
+    else if (a.type === "download") res.downloaded++;
+    else if (a.type === "deleteLocal") res.deletedLocal++;
+    else if (a.type === "deleteRemote") res.deletedRemote++;
+  }
+
+  private async apply(
+    action: Action,
+    local: Map<string, { md5: string; mtime: number; path: string }>,
+    remote: Map<string, { fileId: string }>,
+    folderIds: Map<string, string>,
+    rootId: string
+  ): Promise<string | undefined> {
+    const { adapter, client } = this.deps;
+    const { path } = action;
+    switch (action.type) {
+      case "upload": {
+        const data = await adapter.readBinary(path);
+        const parentId = await this.ensureRemoteFolder(parentDir(path), folderIds, rootId);
+        const existingId = remote.get(path)?.fileId;
+        const file = await client.uploadFile(parentId, baseName(path), data, existingId);
+        return file.id;
+      }
+      case "download": {
+        const r = remote.get(path)!;
+        const data = await client.downloadFile(r.fileId);
+        await this.ensureLocalFolder(parentDir(path));
+        await adapter.writeBinary(path, data);
+        return undefined;
+      }
+      case "deleteLocal": {
+        if (await adapter.exists(path)) await adapter.remove(path);
+        return undefined;
+      }
+      case "deleteRemote": {
+        const r = remote.get(path);
+        if (r) await client.deleteFile(r.fileId);
+        return undefined;
+      }
+    }
+  }
+
+  private async ensureRemoteFolder(dir: string, folderIds: Map<string, string>, rootId: string): Promise<string> {
+    if (dir === "") return rootId;
+    const cached = folderIds.get(dir);
+    if (cached) return cached;
+    const parentId = await this.ensureRemoteFolder(parentDir(dir), folderIds, rootId);
+    const id = await this.deps.client.getOrCreateFolder(baseName(dir), parentId);
+    folderIds.set(dir, id);
+    return id;
+  }
+
+  private async ensureLocalFolder(dir: string): Promise<void> {
+    if (dir === "") return;
+    if (!(await this.deps.adapter.exists(dir))) {
+      await this.ensureLocalFolder(parentDir(dir));
+      await this.deps.adapter.mkdir(dir);
+    }
+  }
+}
+
+function parentDir(path: string): string {
+  const i = path.lastIndexOf("/");
+  return i === -1 ? "" : path.slice(0, i);
+}
+function baseName(path: string): string {
+  const i = path.lastIndexOf("/");
+  return i === -1 ? path : path.slice(i + 1);
+}
