@@ -37,7 +37,7 @@ user-defined ignore list.
 | Sync direction | Two-way | Edit anywhere, changes flow both directions. |
 | Conflict policy | Last-write-wins | User preference; simplest behavior. Compare via newer `modifiedTime`. |
 | Trigger | Manual + optional auto-sync | Manual always available; auto-sync (interval + startup) opt-in, off by default. |
-| Auth | User's own Google OAuth client, PKCE | Free, private, no Google verification, no stored secret. |
+| Auth | User's own Google "Web application" OAuth client (client_id + client_secret), PKCE | Free, private, no Google verification. Secret is the user's own app secret, stored locally only; PKCE adds defense in depth. |
 | Drive scope | `drive.file` | Plugin only sees files it created — never the rest of the user's Drive. |
 | Sync surface | Notes + attachments, exclude `.obsidian`, plus user ignore list | Clean separation of content from per-device config. |
 
@@ -128,9 +128,15 @@ structure.)
   client. The plugin ships step-by-step instructions. Publishing status note:
   "Testing" status expires refresh tokens after 7 days; "In production"
   (even unverified, click-through warning) issues long-lived tokens — required.
-- **PKCE flow:** no client secret stored anywhere. Auth URL → Google consent →
-  static callback page → `obsidian://` deep link → plugin captures the code →
-  exchanges for tokens. Identical on desktop and mobile.
+- **PKCE flow:** the user creates a "Web application" OAuth client and pastes its
+  `client_id` + `client_secret` into plugin settings (their own app's secret,
+  stored in local plugin data only — never transmitted anywhere but Google).
+  Auth URL → Google consent → static callback page → `obsidian://` deep link →
+  plugin captures the code → exchanges it (with PKCE `code_verifier` +
+  `client_secret`) for tokens. Identical on desktop and mobile.
+- **Static callback page:** a generic, secret-free HTML page (shipped in the
+  repo, deployed once to e.g. GitHub Pages) registered as the OAuth redirect
+  URI. It only forwards `code`/`state` to `obsidian://g-sync-callback`.
 - **Scope:** `drive.file` only.
 - **Drive layout:** a dedicated root folder (configurable, default
   `Obsidian/<vaultName>`) mirrors the vault's folder tree. Folder IDs are cached
