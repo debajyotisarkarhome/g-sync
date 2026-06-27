@@ -46,11 +46,15 @@ export class GSyncSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Auto-sync interval (minutes)")
-      .addText((t) => t.setValue(String(s.intervalMinutes)).onChange(async (v) => {
-        const n = parseInt(v, 10);
-        s.intervalMinutes = Number.isFinite(n) && n > 0 ? n : 10;
-        await this.plugin.saveSettings(); this.plugin.reconfigureAutoSync();
-      }));
+      .addText((t) => {
+        t.inputEl.type = "number";
+        t.inputEl.min = "1";
+        t.setValue(String(s.intervalMinutes)).onChange(async (v) => {
+          const n = parseInt(v, 10);
+          s.intervalMinutes = Number.isFinite(n) && n > 0 ? n : 10;
+          await this.plugin.saveSettings(); this.plugin.reconfigureAutoSync();
+        });
+      });
 
     new Setting(containerEl)
       .setName("Sync on startup")
