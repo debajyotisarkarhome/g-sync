@@ -53,7 +53,7 @@ export class SyncEngine {
     const remote = await scanRemote(client, rootId);
     let manifest = loadManifest();
 
-    const actions = diff(local, remote.files, manifest);
+    const actions = diff(local, this.dropIgnored(remote.files), this.dropIgnoredManifest(manifest));
     log?.(`g-sync: ${actions.length} change(s) to apply`);
 
     const folderIds = remote.folderIds; // mutated as we create folders
@@ -72,6 +72,23 @@ export class SyncEngine {
     else if (a.type === "download") res.downloaded++;
     else if (a.type === "deleteLocal") res.deletedLocal++;
     else if (a.type === "deleteRemote") res.deletedRemote++;
+  }
+
+  /** Remove all entries whose path matches the active ignore filter. */
+  private dropIgnored<V>(map: Map<string, V>): Map<string, V> {
+    const out = new Map<string, V>();
+    for (const [p, v] of map) {
+      if (!this.deps.ignore.shouldIgnore(p)) out.set(p, v);
+    }
+    return out;
+  }
+
+  private dropIgnoredManifest(m: Manifest): Manifest {
+    const out: Manifest = {};
+    for (const p of Object.keys(m)) {
+      if (!this.deps.ignore.shouldIgnore(p)) out[p] = m[p];
+    }
+    return out;
   }
 
   private async apply(

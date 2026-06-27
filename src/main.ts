@@ -117,7 +117,12 @@ export default class GSyncPlugin extends Plugin {
       if (!silent || r.uploaded + r.downloaded + r.deletedLocal + r.deletedRemote > 0) new Notice(msg);
     } catch (e) {
       console.error(e);
-      new Notice("g-sync: sync failed — " + (e as Error).message);
+      const msg = (e as Error).message ?? "";
+      if (/auth|token|refresh/i.test(msg)) {
+        new Notice("g-sync: your Google session expired — reconnect in Settings → g-sync.");
+      } else {
+        new Notice("g-sync: sync failed — " + msg);
+      }
     }
   }
 }

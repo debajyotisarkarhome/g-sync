@@ -55,9 +55,9 @@ function fakeClient(remote: Record<string, { content: string; mtime: number }>) 
   return { client, calls, remote };
 }
 
-function deps(adapter: WriteAdapterLike, client: any, manifestRef: { m: Manifest }): EngineDeps {
+function deps(adapter: WriteAdapterLike, client: any, manifestRef: { m: Manifest }, ignore?: IgnoreFilter): EngineDeps {
   return {
-    adapter, client, ignore: new IgnoreFilter([]), rootName: "Obsidian/Vault",
+    adapter, client, ignore: ignore ?? new IgnoreFilter([]), rootName: "Obsidian/Vault",
     loadManifest: () => manifestRef.m,
     saveManifest: async (m) => { manifestRef.m = m; },
   };
@@ -101,5 +101,22 @@ describe("SyncEngine", () => {
     const engine = new SyncEngine(deps(adapter, client, ref));
     const [r1, r2] = await Promise.all([engine.sync(), engine.sync()]);
     expect([r1.skipped, r2.skipped].filter(Boolean).length).toBe(1);
+  });
+
+  test("ignored files are excluded from diff — no action for a newly-ignored remote file", async () => {
+    // Scenario: "secret.md" was previously synced (present in manifest + remote),
+    // but the user has now added it to ignore patterns. Without the fix, diff would
+    // see local-absent / remote-present / base-present → deleteRemote.
+    // With the fix, it must produce NO action and must not touch Drive.
+    const md5Secret = require("spark-md5").ArrayBuffer.hash(new TextEncoder().encode("top secret").buffer);
+    const adapter = memAdapter({}); // secret.md absent locally (ignored by scanLocal)
+    const { client, calls, remote } = fakeClient({ "secret.md": { content: "top secret", mtime: 1500 } });
+    const ref = { m: { "secret.md": { md5: md5Secret, driveFileId: "rid:secret.md" } } as Manifest };
+    const res = await new SyncEngine(deps(adapter, client, ref, new IgnoreFilter(["secret.md"]))).sync();
+    expect(calls.deletes).toBe(0);          // Drive must NOT be touched
+    expect(res.deletedRemote).toBe(0);
+    expect(res.uploaded).toBe(0);
+    expect(res.downloaded).toBe(0);
+    expect(remote["secret.md"]).toBeDefined(); // file still on Drive
   });
 });

@@ -39,6 +39,16 @@ Two-way sync your Obsidian vault's notes and attachments with your own Google Dr
 Last-write-wins by modification time. Editing the *same* note on two devices
 before syncing means the newer save overwrites the older one.
 
+## Limitations (v1)
+
+**Conflict onboarding:** g-sync uses last-write-wins by modification time. When connecting a second device that already has its own divergent copies of notes, the newer `mtime` wins per file and can silently overwrite the other side. Sync from a single source of truth first, or be aware that `mtime` will arbitrate.
+
+**Ignored files:** files matching an ignore pattern are left entirely out of scope — they are not uploaded, downloaded, or deleted. A file already on Drive that you later add to the ignore list stays on Drive untouched; it is not removed.
+
+**No rate-limit retry (v1):** a Google 429 or 403 rate-limit error aborts the current sync run. State is consistent, so just run Sync again — it resumes safely.
+
+**Large attachments (v1):** uploads are multipart and buffered in memory. Very large attachments may fail with a memory or timeout error. Resumable upload is planned but not implemented in v1.
+
 ## Privacy
 The plugin uses the `drive.file` scope, so it can only see files it created in
 your chosen folder — never the rest of your Drive. Credentials and tokens are
