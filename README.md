@@ -15,7 +15,7 @@ Two-way sync your Obsidian vault's notes and attachments with your own Google Dr
 3. **APIs & Services → OAuth consent screen:**
    - User type: **External**. Fill in app name + your email.
    - **Scopes:** add `.../auth/drive.file`.
-   - **Test users:** add your Google account.
+   - **Test users:** add your Google account. (Only consulted while in Testing status — safe to skip once you publish below.)
    - **Publishing status:** click **Publish app** → **In production**.
      (Testing status expires your login every 7 days; production issues
      long-lived tokens. You'll see an "unverified app" warning — that's fine

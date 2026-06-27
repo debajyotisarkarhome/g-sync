@@ -16,10 +16,11 @@
         var state = p.get("state");
         var err = p.get("error");
         var msg = document.getElementById("msg");
-        if (err) { msg.textContent = "Authorization failed: " + err; return; }
-        if (!code || !state) { msg.textContent = "Missing authorization code."; return; }
+        var manual = document.getElementById("manual");
+        if (err) { msg.textContent = "Authorization failed: " + err + ". Return to Obsidian and try again."; manual.style.display = "none"; return; }
+        if (!code || !state) { msg.textContent = "Missing authorization code."; manual.style.display = "none"; return; }
         var target = "obsidian://g-sync-callback?code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state);
-        document.getElementById("manual").setAttribute("href", target);
+        manual.setAttribute("href", target);
         window.location.href = target;
       })();
     </script>
