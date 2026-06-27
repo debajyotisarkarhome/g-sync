@@ -34,6 +34,18 @@ describe("GoogleAuth", () => {
     expect(get()!.accessToken).toBe("at");
     expect(get()!.refreshToken).toBe("rt");
     expect(auth.isAuthed()).toBe(true);
+    const body = (mockedRequest.mock.calls[0][0] as any).body as string;
+    expect(body).toContain("client_secret=sec");
+    expect(body).toContain("code_verifier=");
+    expect(body).toContain("grant_type=authorization_code");
+  });
+
+  test("exchangeCode throws on an error token response", async () => {
+    const { auth, get } = makeAuth();
+    const { state } = await auth.buildAuthUrl();
+    mockedRequest.mockResolvedValueOnce({ json: { error: "invalid_grant", error_description: "bad code" } } as any);
+    await expect(auth.exchangeCode("c", state)).rejects.toThrow(/bad code/);
+    expect(get()).toBeNull();
   });
 
   test("exchangeCode rejects unknown state", async () => {

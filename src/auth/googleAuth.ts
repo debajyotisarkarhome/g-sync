@@ -63,6 +63,7 @@ export class GoogleAuth {
       body,
     });
     const j = res.json;
+    if (!j.access_token) throw new Error(j.error_description ?? j.error ?? "Token exchange failed");
     await this.save({
       accessToken: j.access_token,
       refreshToken: j.refresh_token,
@@ -88,6 +89,7 @@ export class GoogleAuth {
       body,
     });
     const j = res.json;
+    if (!j.access_token) throw new Error(j.error_description ?? j.error ?? "Token refresh failed");
     const next: TokenSet = {
       accessToken: j.access_token,
       refreshToken: j.refresh_token ?? t.refreshToken,
