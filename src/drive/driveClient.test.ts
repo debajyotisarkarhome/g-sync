@@ -64,4 +64,26 @@ describe("DriveClient", () => {
     expect(call.method).toBe("DELETE");
     expect(call.url).toContain("/files/uid");
   });
+
+  test("downloadFile GETs alt=media and returns the arrayBuffer", async () => {
+    const buf = new TextEncoder().encode("file bytes").buffer;
+    mockedRequest.mockResolvedValueOnce({ arrayBuffer: buf } as any);
+    const c = new DriveClient(token);
+    const out = await c.downloadFile("uid");
+    expect(out).toBe(buf);
+    const call = mockedRequest.mock.calls[0][0] as any;
+    expect(call.method).toBe("GET");
+    expect(call.url).toContain("/files/uid?alt=media");
+    expect(call.headers.Authorization).toBe("Bearer tok");
+  });
+
+  test("listChildren follows nextPageToken across pages", async () => {
+    mockedRequest.mockResolvedValueOnce({ json: { files: [{ id: "1", name: "a.md", mimeType: "text/markdown", modifiedTime: "t" }], nextPageToken: "p2" } } as any);
+    mockedRequest.mockResolvedValueOnce({ json: { files: [{ id: "2", name: "b.md", mimeType: "text/markdown", modifiedTime: "t" }] } } as any);
+    const c = new DriveClient(token);
+    const files = await c.listChildren("parent");
+    expect(files.map((f) => f.id)).toEqual(["1", "2"]);
+    expect(mockedRequest).toHaveBeenCalledTimes(2);
+    expect((mockedRequest.mock.calls[1][0] as any).url).toContain("pageToken=p2");
+  });
 });

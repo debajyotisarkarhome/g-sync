@@ -72,7 +72,8 @@ export class DriveClient {
   }
 
   async uploadFile(parentId: string, name: string, data: ArrayBuffer, existingFileId?: string): Promise<DriveFile> {
-    const boundary = "gsync-boundary-7c3f2a";
+    // Random per-upload boundary so binary attachments cannot collide with a fixed delimiter.
+    const boundary = `gsync-${crypto.randomUUID().replace(/-/g, "")}`;
     const meta = existingFileId ? {} : { name, parents: [parentId] };
     const enc = new TextEncoder();
     const head = enc.encode(
