@@ -6,7 +6,7 @@ export class Plugin {
   async loadData() { return null; }
   async saveData(_d: any) {}
   addCommand(_c: any) {}
-  addRibbonIcon(_i: string, _t: string, _cb: any) { return document.createElement("div"); }
+  addRibbonIcon(_i: string, _t: string, _cb: any): any { return {}; }
   addSettingTab(_t: any) {}
   registerObsidianProtocolHandler(_a: string, _cb: any) {}
   registerInterval(id: number) { return id; }
