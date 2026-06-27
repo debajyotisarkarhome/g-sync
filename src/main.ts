@@ -37,6 +37,10 @@ export default class GSyncPlugin extends Plugin {
     this.addCommand({ id: "sync-now", name: "Sync now", callback: () => this.syncNow() });
 
     this.registerObsidianProtocolHandler("g-sync-callback", async (params) => {
+      if (params.error) {
+        new Notice("g-sync: authentication cancelled — " + (params.error_description ?? params.error));
+        return;
+      }
       try {
         await this.auth.exchangeCode(params.code, params.state);
         new Notice("g-sync: connected to Google Drive.");
@@ -63,7 +67,9 @@ export default class GSyncPlugin extends Plugin {
 
   async saveSettings() {
     await this.saveData(this.settings);
-    // Keep live auth config in sync with edited credentials.
+    // Keep the live auth config in sync with edited credentials.
+    // NOTE: reaches GoogleAuth's `private config` field (a plain JS property at
+    // runtime); keep this field name in sync with googleAuth.ts if renamed.
     if (this.auth) {
       (this.auth as any).config = {
         clientId: this.settings.clientId,
@@ -83,11 +89,13 @@ export default class GSyncPlugin extends Plugin {
   }
 
   reconfigureAutoSync() {
+    // Manage the timer manually (cleared here on reconfigure and in onunload).
+    // We avoid registerInterval(): it has no de-register, so calling it on every
+    // settings save would accumulate stale entries in Obsidian's cleanup list.
     if (this.intervalId !== null) { window.clearInterval(this.intervalId); this.intervalId = null; }
     if (this.settings.autoSync) {
       const ms = Math.max(1, this.settings.intervalMinutes) * 60_000;
       this.intervalId = window.setInterval(() => this.syncNow(true), ms);
-      this.registerInterval(this.intervalId);
     }
   }
 
@@ -96,7 +104,9 @@ export default class GSyncPlugin extends Plugin {
       if (!silent) new Notice("g-sync: connect your Google account in settings first.");
       return;
     }
-    // Rebuild ignore in case patterns changed.
+    // Apply any edited ignore patterns / folder before syncing. Reaches
+    // SyncEngine's `private deps` (a plain JS property at runtime); keep these
+    // field names in sync with engine.ts if renamed.
     (this.engine as any).deps.ignore = new IgnoreFilter(this.settings.ignorePatterns.split("\n"));
     (this.engine as any).deps.rootName = this.settings.rootFolder;
     try {
