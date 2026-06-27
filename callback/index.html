@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>g-sync — connecting…</title>
+  </head>
+  <body style="font-family: sans-serif; padding: 2rem; text-align: center;">
+    <h1>g-sync</h1>
+    <p id="msg">Connecting to Obsidian…</p>
+    <p><a id="manual" href="#">Click here if Obsidian does not open automatically.</a></p>
+    <script>
+      (function () {
+        var p = new URLSearchParams(window.location.search);
+        var code = p.get("code");
+        var state = p.get("state");
+        var err = p.get("error");
+        var msg = document.getElementById("msg");
+        if (err) { msg.textContent = "Authorization failed: " + err; return; }
+        if (!code || !state) { msg.textContent = "Missing authorization code."; return; }
+        var target = "obsidian://g-sync-callback?code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state);
+        document.getElementById("manual").setAttribute("href", target);
+        window.location.href = target;
+      })();
+    </script>
+  </body>
+</html>
