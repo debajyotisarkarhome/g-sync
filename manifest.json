@@ -1,0 +1,9 @@
+{
+  "id": "g-sync",
+  "name": "g-sync",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Two-way sync your vault's notes and attachments with your own Google Drive.",
+  "author": "you",
+  "isDesktopOnly": false
+}
