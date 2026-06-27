@@ -4,24 +4,27 @@
 
 ## Summary
 
-`g-sync` is an Obsidian community-style plugin that performs **manual, two-way
-sync** of a vault's notes and attachments with a dedicated folder in the user's
-own Google Drive. It works on **both desktop and mobile**. Conflicts are
-resolved **last-write-wins**. The `.obsidian` config folder is excluded by
-default, with support for a user-defined ignore list.
+`g-sync` is an Obsidian community-style plugin that performs **two-way sync** of
+a vault's notes and attachments with a dedicated folder in the user's own Google
+Drive. It works on **both desktop and mobile**. Sync can be triggered
+**manually** (command + ribbon) and/or **automatically** (optional toggle:
+interval + on startup). Conflicts are resolved **last-write-wins**. The
+`.obsidian` config folder is excluded by default, with support for a
+user-defined ignore list.
 
 ## Goals
 
 - Two-way sync between a local Obsidian vault and a dedicated Google Drive folder.
 - Cross-platform: identical behavior on desktop (Electron) and mobile (webview).
-- Manual trigger only ("Sync now" command + ribbon icon) — no background sync in v1.
+- Manual trigger ("Sync now" command + ribbon icon) always available.
+- Optional auto-sync (off by default): configurable interval + sync-on-startup.
 - Safe, resumable syncs that never corrupt the vault on interruption.
 - Private by design: data only ever touches the user's *own* Google OAuth app,
   and the plugin can only see files it created (`drive.file` scope).
 
 ## Non-Goals (v1)
 
-- Automatic / scheduled / on-change sync (manual only for v1).
+- On-change / real-time sync (auto-sync is interval + startup only, not per-keystroke).
 - Conflict-copy or interactive merge UI (last-write-wins chosen).
 - Syncing the `.obsidian` config folder (excluded by default).
 - Multi-account or multi-remote backends (Google Drive only).
@@ -33,7 +36,7 @@ default, with support for a user-defined ignore list.
 | Platforms | Desktop + mobile | Mobile is where built-in options fail (no Drive client). |
 | Sync direction | Two-way | Edit anywhere, changes flow both directions. |
 | Conflict policy | Last-write-wins | User preference; simplest behavior. Compare via newer `modifiedTime`. |
-| Trigger | Manual | Predictable, battery/data friendly on mobile. |
+| Trigger | Manual + optional auto-sync | Manual always available; auto-sync (interval + startup) opt-in, off by default. |
 | Auth | User's own Google OAuth client, PKCE | Free, private, no Google verification, no stored secret. |
 | Drive scope | `drive.file` | Plugin only sees files it created — never the rest of the user's Drive. |
 | Sync surface | Notes + attachments, exclude `.obsidian`, plus user ignore list | Clean separation of content from per-device config. |
@@ -45,7 +48,8 @@ function**, while all I/O is isolated behind thin clients.
 
 ```
 src/
-  main.ts            Plugin entry; wires modules; registers command/ribbon.
+  main.ts            Plugin entry; wires modules; registers command/ribbon and
+                     the auto-sync interval + on-startup hook.
   auth/
     googleAuth.ts    OAuth PKCE flow, token storage + silent refresh,
                      obsidian:// deep-link callback handling, re-auth prompt.
@@ -57,10 +61,12 @@ src/
     remoteScanner.ts Enumerate Drive vault tree -> { path, fileId, md5, modifiedTime }.
     diff.ts          PURE: (local, remote, base) -> Action[]. No I/O.
     manifest.ts      Load/save local-only last-sync state.
-    engine.ts        Orchestrate: scan -> diff -> apply each action -> record progress.
+    engine.ts        Orchestrate: scan -> diff -> apply each action -> record
+                     progress. Holds the single-flight (in-progress) guard.
   ignore.ts          gitignore-style matching; always excludes .obsidian + user patterns.
   ui/
-    settingsTab.ts   Settings UI (auth, folder name, ignore patterns).
+    settingsTab.ts   Settings UI (auth, folder name, ignore patterns,
+                     auto-sync toggle + interval + on-startup toggle).
     status.ts        Notices / progress feedback.
 ```
 
@@ -100,6 +106,19 @@ sync simply continues. The operation is idempotent.
 under cross-device clock drift. This is an accepted trade-off of the chosen
 policy. (A future "keep both" mode could be added without changing the diff's
 structure.)
+
+## Triggering Sync
+
+- **Manual:** "Sync now" command + ribbon icon, always available.
+- **Auto-sync (optional, off by default):** a settings toggle enables:
+  - **Interval** — sync every *N* minutes (configurable, default 10).
+  - **On startup** — sync once when Obsidian/the plugin loads (toggle).
+- **Single-flight guard:** an in-progress flag ensures only one sync runs at a
+  time. If a sync is already running, a new trigger (manual or interval) is a
+  no-op (optionally queues one follow-up run). Prevents overlapping syncs from
+  auto + manual firing together.
+- Auto-sync failures are silent-but-logged (Notice on first failure, then
+  backoff) so a flaky network doesn't spam the user.
 
 ## Authentication & Drive Layout
 
@@ -141,5 +160,5 @@ structure.)
 ## Open Items / Future
 
 - Optional "keep both (conflict copy)" policy.
-- Optional auto-sync (interval / on-idle).
+- On-change / debounced-on-idle auto-sync (beyond interval + startup).
 - Large-file streaming refinements.
