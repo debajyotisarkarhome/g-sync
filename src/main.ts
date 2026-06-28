@@ -78,7 +78,7 @@ export default class GSyncPlugin extends Plugin {
       await this.session.getStorage();
       new Notice("g-sync: connected to MEGA.");
     } catch (e) {
-      new Notice("g-sync: MEGA login failed — " + (e as Error).message);
+      new Notice("g-sync: MEGA login failed — " + ((e as Error)?.message ?? String(e)));
     }
   }
 

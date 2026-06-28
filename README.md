@@ -44,9 +44,11 @@ Newest-edit-wins by modification time. When the same note has been edited on two
 
 **2FA accounts unsupported.** MEGA accounts with two-factor authentication enabled cannot be used. Use a non-2FA account.
 
-**Unofficial SDK.** g-sync relies on [megajs](https://github.com/nicholasbailon/megajs), an unofficial, community-maintained MEGA SDK. It is not supported by MEGA and may break if MEGA changes its API.
+**Unofficial SDK.** g-sync relies on [megajs](https://github.com/qgustavor/megajs), an unofficial, community-maintained MEGA SDK. It is not supported by MEGA and may break if MEGA changes its API.
 
-**Remote change detection is nodeId/size-based.** The sync engine identifies remote files by their MEGA node ID and file size. There is no content-hash comparison for remote files. A remote file that has been replaced with different content at the same byte size may not be detected as changed.
+**Remote change detection is nodeId-based.** The sync engine identifies remote changes by MEGA's node ID — every remote write produces a new node ID. There is no content-hash or size comparison for remote files.
+
+**Upload duplicate-name window.** If an upload succeeds but the subsequent delete of the old MEGA node fails, two files can briefly share the same name on MEGA; the next sync resolves to one of them.
 
 **No selective per-file sync UI.** The entire MEGA folder is synced in or out. There is no UI to pin, exclude, or pause individual files (beyond ignore patterns).
 

@@ -65,6 +65,8 @@ export class MegaClient implements StorageProvider {
   async uploadFile(parentId: string, name: string, data: ArrayBuffer, existingId?: string): Promise<RemoteNode> {
     const parent = await this.node(parentId);
     const file = await parent.upload!(name, new Uint8Array(data)).complete;
+    // The new node is uploaded before the old is deleted, so a delete failure can briefly
+    // leave two same-named siblings on MEGA. No retry in v1 — the next sync resolves it.
     if (existingId) await this.deleteFile(existingId);
     return toRemoteNode(file);
   }
