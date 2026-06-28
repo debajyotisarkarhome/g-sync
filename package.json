@@ -8,7 +8,11 @@
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "test": "jest"
   },
-  "keywords": ["obsidian", "google-drive", "sync"],
+  "keywords": [
+    "obsidian",
+    "google-drive",
+    "sync"
+  ],
   "license": "MIT",
   "devDependencies": {
     "@types/jest": "^29.5.12",
@@ -23,6 +27,7 @@
   },
   "dependencies": {
     "ignore": "^5.3.1",
+    "megajs": "^1.3.10",
     "spark-md5": "^3.0.2"
   }
 }

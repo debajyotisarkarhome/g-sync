@@ -9,7 +9,7 @@ const ctx = await esbuild.context({
   bundle: true,
   external: ["obsidian", "electron", ...builtins],
   format: "cjs",
-  target: "es2018",
+  target: "es2020",
   logLevel: "info",
   sourcemap: prod ? false : "inline",
   treeShaking: true,
