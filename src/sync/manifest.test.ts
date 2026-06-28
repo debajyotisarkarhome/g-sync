@@ -32,4 +32,10 @@ describe("applyActionToManifest", () => {
     const base: Manifest = { "a.md": { md5: "x", nodeId: "n1", size: 1 } };
     expect(applyActionToManifest(base, { type: "deleteRemote", path: "a.md" }, local, remote)).toEqual({});
   });
+
+  test("does not mutate the input base object", () => {
+    const base: Manifest = { "a.md": { md5: "x", nodeId: "n1", size: 1 } };
+    applyActionToManifest(base, { type: "deleteLocal", path: "a.md" }, local, remote);
+    expect(base["a.md"]).toBeDefined();
+  });
 });

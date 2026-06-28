@@ -116,6 +116,8 @@ describe("SyncEngine", () => {
     const ref = { m: { "secret.md": { md5: md5Secret, nodeId: "rid:s", size: 10 } } as Manifest };
     const res = await new SyncEngine(deps(adapter, client, ref, new IgnoreFilter(["secret.md"]))).sync();
     expect(calls.deletes).toBe(0);
+    expect(res.uploaded).toBe(0);
+    expect(res.downloaded).toBe(0);
     expect(res.deletedRemote).toBe(0);
     expect(remote["secret.md"]).toBeDefined();
   });

@@ -26,6 +26,7 @@ describe("scanLocal", () => {
     expect([...map.keys()].sort()).toEqual(["Notes/a.md", "root.md"]);
     expect(map.get("root.md")!.md5).toBe(md5Of(new TextEncoder().encode("hello").buffer));
     expect(map.get("root.md")!.mtime).toBe(123);
+    expect(map.get("root.md")!.size).toBe("hello".length);
   });
 
   test("md5Of matches known vector", () => {

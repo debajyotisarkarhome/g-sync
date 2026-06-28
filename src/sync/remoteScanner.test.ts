@@ -20,4 +20,22 @@ describe("scanRemote", () => {
     expect(scan.folderIds.get("")).toBe("root");
     expect(scan.folderIds.get("sub")).toBe("d1");
   });
+
+  test("recurses to arbitrary depth", async () => {
+    const p = provider({
+      root: [dir("d1", "Notes")],
+      d1: [dir("d2", "Sub")],
+      d2: [file("f1", "deep.md")],
+    });
+    const scan = await scanRemote(p, "root");
+    expect([...scan.files.keys()]).toEqual(["Notes/Sub/deep.md"]);
+    expect(scan.folderIds.get("Notes/Sub")).toBe("d2");
+  });
+
+  test("empty folder still appears in folderIds", async () => {
+    const p = provider({ root: [dir("d1", "Empty")] });
+    const scan = await scanRemote(p, "root");
+    expect(scan.files.size).toBe(0);
+    expect(scan.folderIds.get("Empty")).toBe("d1");
+  });
 });
