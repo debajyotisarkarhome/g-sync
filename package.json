@@ -1,7 +1,7 @@
 {
   "name": "g-sync",
   "version": "0.1.0",
-  "description": "Two-way Google Drive sync for Obsidian vaults.",
+  "description": "Two-way MEGA sync for Obsidian vaults.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
@@ -10,7 +10,7 @@
   },
   "keywords": [
     "obsidian",
-    "google-drive",
+    "mega",
     "sync"
   ],
   "license": "MIT",
