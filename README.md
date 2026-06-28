@@ -1,55 +1,57 @@
 # g-sync
 
-Two-way sync your Obsidian vault's notes and attachments with your own Google Drive. Works on desktop and mobile. Manual or interval-based. Last-write-wins conflict handling.
+Two-way sync your Obsidian vault's notes and attachments with your own MEGA cloud folder. Manual or interval-based. Newest-edit-wins conflict resolution.
 
-## One-time setup
+## How it works
 
-### 1. Deploy the callback page
-- Put `callback/index.html` on any static HTTPS host (e.g. GitHub Pages).
-  For GitHub Pages: create a repo `g-sync-callback`, add `index.html` to it,
-  enable Pages, and note the URL, e.g. `https://USER.github.io/g-sync-callback/`.
+Every sync run compares your local vault files against the MEGA folder you configure. Files that exist only locally are uploaded; files that exist only remotely are downloaded; files that differ are resolved by modification time — the newer copy wins. Deletions on either side are propagated to the other. The `.obsidian/` folder and any patterns you add to the ignore list are always excluded.
 
-### 2. Create Google OAuth credentials
-1. Go to https://console.cloud.google.com/ and create (or pick) a project.
-2. **APIs & Services → Library →** enable **Google Drive API**.
-3. **APIs & Services → OAuth consent screen:**
-   - User type: **External**. Fill in app name + your email.
-   - **Scopes:** add `.../auth/drive.file`.
-   - **Test users:** add your Google account. (Only consulted while in Testing status — safe to skip once you publish below.)
-   - **Publishing status:** click **Publish app** → **In production**.
-     (Testing status expires your login every 7 days; production issues
-     long-lived tokens. You'll see an "unverified app" warning — that's fine
-     for your own personal use; click **Advanced → Go to … (unsafe)**.)
-4. **APIs & Services → Credentials → Create credentials → OAuth client ID:**
-   - Application type: **Web application**.
-   - **Authorized redirect URIs:** add your callback page URL from step 1
-     (exactly, including the trailing slash).
-   - Create, then copy the **Client ID** and **Client secret**.
+## Install
 
-### 3. Configure the plugin
-- Install the plugin (copy `main.js`, `manifest.json`, `styles.css` into
-  `<vault>/.obsidian/plugins/g-sync/`), enable it in Community plugins.
-- Open **Settings → g-sync** and fill in:
-  - Client ID, Client secret, Redirect URI (your callback URL).
-  - Drive folder (default `Obsidian/Vault`), ignore patterns, auto-sync options.
-- Click **Connect**, approve in the browser; you'll be bounced back into Obsidian.
-- Click **Sync** (or the ribbon icon) to run your first sync.
+1. Build the plugin (or download a release) to get `main.js`, `manifest.json`, and `styles.css`.
+2. Copy those three files into `<vault>/.obsidian/plugins/g-sync/`.
+3. In Obsidian: **Settings → Community plugins → Installed plugins**, toggle **g-sync** on.
+
+## Configure
+
+Open **Settings → g-sync** and fill in the following fields.
+
+| Field | Description |
+|---|---|
+| **MEGA email** | The email address of your MEGA account. |
+| **MEGA password** | Your MEGA account password (see security note below). |
+| **MEGA folder** | Folder path inside your MEGA drive to sync into (e.g. `Obsidian/Vault`). Created automatically if it does not exist. |
+| **Ignore patterns** | One gitignore-style pattern per line. `.obsidian` is always excluded. |
+| **Auto-sync** | Toggle to enable background sync on a fixed interval. |
+| **Auto-sync interval (minutes)** | How often background sync runs (minimum 1 minute). |
+| **Sync on startup** | Run a sync automatically when Obsidian loads. |
+
+After filling in your email and password, click **Test connection** to verify the credentials. A notice will confirm success or report the error.
+
+To trigger a manual sync at any time, click **Sync** in the settings panel or use the ribbon icon (circular arrows).
+
+To clear your credentials, click **Sign out**.
 
 ## Conflict handling
-Last-write-wins by modification time. Editing the *same* note on two devices
-before syncing means the newer save overwrites the older one.
+
+Newest-edit-wins by modification time. When the same note has been edited on two devices before syncing, the copy with the later `mtime` overwrites the other. Sync from a single source of truth when connecting a second device for the first time to avoid unintended overwrites.
 
 ## Limitations (v1)
 
-**Conflict onboarding:** g-sync uses last-write-wins by modification time. When connecting a second device that already has its own divergent copies of notes, the newer `mtime` wins per file and can silently overwrite the other side. Sync from a single source of truth first, or be aware that `mtime` will arbitrate.
+**Plaintext password storage.** Your MEGA password is stored in plaintext inside `<vault>/.obsidian/plugins/g-sync/data.json`. Recommendations:
+- Use a dedicated or throwaway MEGA account for this vault rather than your primary account.
+- Do not commit `data.json` to version control — add it to `.gitignore`.
 
-**Ignored files:** files matching an ignore pattern are left entirely out of scope — they are not uploaded, downloaded, or deleted. A file already on Drive that you later add to the ignore list stays on Drive untouched; it is not removed.
+**2FA accounts unsupported.** MEGA accounts with two-factor authentication enabled cannot be used. Use a non-2FA account.
 
-**No rate-limit retry (v1):** a Google 429 or 403 rate-limit error aborts the current sync run. State is consistent, so just run Sync again — it resumes safely.
+**Unofficial SDK.** g-sync relies on [megajs](https://github.com/nicholasbailon/megajs), an unofficial, community-maintained MEGA SDK. It is not supported by MEGA and may break if MEGA changes its API.
 
-**Large attachments (v1):** uploads are multipart and buffered in memory. Very large attachments may fail with a memory or timeout error. Resumable upload is planned but not implemented in v1.
+**Remote change detection is nodeId/size-based.** The sync engine identifies remote files by their MEGA node ID and file size. There is no content-hash comparison for remote files. A remote file that has been replaced with different content at the same byte size may not be detected as changed.
+
+**No selective per-file sync UI.** The entire MEGA folder is synced in or out. There is no UI to pin, exclude, or pause individual files (beyond ignore patterns).
+
+**No rate-limit retry.** A network or API error aborts the current sync run. State remains consistent — run **Sync** again to resume.
 
 ## Privacy
-The plugin uses the `drive.file` scope, so it can only see files it created in
-your chosen folder — never the rest of your Drive. Credentials and tokens are
-stored locally in the vault's plugin data and sent only to Google.
+
+Credentials are stored locally in the vault's plugin data (`data.json`) and are sent only to MEGA's servers during login. No data is transmitted to any third party.
