@@ -17,6 +17,27 @@ function fakeStorage() {
     return n;
   }
 
+  // Shared helper: attach mkdir/upload to any folder node, including ones
+  // created at runtime, so multi-level mkdir chains work correctly.
+  function makeFolder(f: any) {
+    f.mkdir = async (name: string) => {
+      calls.mkdirs++;
+      const child = mkChild(f, { nodeId: "n-new-" + name, name, directory: true });
+      makeFolder(child); // ensure the new folder can also mkdir/upload
+      return child;
+    };
+    f.upload = (name: string, _data: any) => ({
+      complete: (async () => {
+        calls.uploads++;
+        return mkChild(f, {
+          nodeId: "n-up-" + name, name, directory: false, size: 3, timestamp: 1800,
+          downloadBuffer: async () => new TextEncoder().encode("new").buffer,
+          delete: async () => { calls.deletes++; },
+        });
+      })(),
+    });
+  }
+
   const root = node({ nodeId: "root", name: "ROOT", directory: true });
   const sub = mkChild(root, { nodeId: "n-sub", name: "Vault", directory: true });
   mkChild(sub, {
@@ -24,24 +45,19 @@ function fakeStorage() {
     downloadBuffer: async () => new TextEncoder().encode("hello").buffer,
     delete: async () => { calls.deletes++; },
   });
+  // File whose downloadBuffer returns a plain Uint8Array (not ArrayBuffer),
+  // exercising the Uint8Array branch in MegaClient.downloadFile.
+  // Placed under root (not sub) so it does not appear in listChildren("n-sub").
+  mkChild(root, {
+    nodeId: "n-b", name: "b-uint8.md", directory: false, size: 5, timestamp: 1700,
+    downloadBuffer: async () => new TextEncoder().encode("world"),
+    delete: async () => { calls.deletes++; },
+  });
 
-  // megajs-ish methods on folder nodes:
+  // Attach megajs-ish methods to all pre-existing folder nodes.
   for (const f of Object.values(files)) {
     if ((f as any).directory) {
-      (f as any).mkdir = async (name: string) => {
-        calls.mkdirs++;
-        return mkChild(f, { nodeId: "n-new-" + name, name, directory: true });
-      };
-      (f as any).upload = (name: string, _data: any) => ({
-        complete: (async () => {
-          calls.uploads++;
-          return mkChild(f, {
-            nodeId: "n-up-" + name, name, directory: false, size: 3, timestamp: 1800,
-            downloadBuffer: async () => new TextEncoder().encode("new").buffer,
-            delete: async () => { calls.deletes++; },
-          });
-        })(),
-      });
+      makeFolder(f);
     }
   }
 
@@ -103,5 +119,28 @@ describe("MegaClient", () => {
     const { storage, calls } = fakeStorage();
     await client(storage).deleteFile("n-a");
     expect(calls.deletes).toBe(1);
+  });
+
+  // Finding 1: downloadFile Uint8Array branch
+  test("downloadFile converts Uint8Array to ArrayBuffer correctly", async () => {
+    const { storage } = fakeStorage();
+    const buf = await client(storage).downloadFile("n-b");
+    expect(new TextDecoder().decode(buf)).toBe("world");
+  });
+
+  // Finding 2: getOrCreateFolder create-path
+  test("getOrCreateFolder creates a new folder when name is absent", async () => {
+    const { storage, calls } = fakeStorage();
+    const id = await client(storage).getOrCreateFolder("NewFolder", "n-sub");
+    expect(id).toBe("n-new-NewFolder");
+    expect(calls.mkdirs).toBe(1);
+  });
+
+  // Finding 3: ensureRootFolder multi-level all-missing path
+  test("ensureRootFolder creates all missing segments recursively", async () => {
+    const { storage, calls } = fakeStorage();
+    const id = await client(storage).ensureRootFolder("Brand/New");
+    expect(id).toBe("n-new-New");
+    expect(calls.mkdirs).toBe(2);
   });
 });
