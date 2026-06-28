@@ -27,9 +27,10 @@ export class MegaSession {
     if (this.pending) return this.pending;
     const { email, password } = this.getCreds();
     if (!email || !password) throw new Error("MEGA credentials are not set");
-    this.pending = this.login(email, password)
-      .then((s) => { this.storage = s; this.pending = null; return s; })
-      .catch((e) => { this.pending = null; throw e; });
+    const p = this.login(email, password)
+      .then((s) => { if (this.pending === p) { this.storage = s; this.pending = null; } return s; })
+      .catch((e) => { if (this.pending === p) this.pending = null; throw e; });
+    this.pending = p;
     return this.pending;
   }
 }
