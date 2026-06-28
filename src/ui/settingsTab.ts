@@ -1,3 +1,4 @@
+// src/ui/settingsTab.ts
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type GSyncPlugin from "../main";
 import type { GSyncSettings } from "../settings";
@@ -10,28 +11,27 @@ export class GSyncSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl("h2", { text: "g-sync — Google Drive" });
+    containerEl.createEl("h2", { text: "g-sync — MEGA" });
 
     const s = this.plugin.settings as GSyncSettings;
 
     new Setting(containerEl)
-      .setName("Client ID")
-      .setDesc("Your Google OAuth Web client ID.")
-      .addText((t) => t.setValue(s.clientId).onChange(async (v) => { s.clientId = v.trim(); await this.plugin.saveSettings(); }));
+      .setName("MEGA email")
+      .setDesc("The email address of your MEGA account.")
+      .addText((t) => t.setValue(s.email).onChange(async (v) => {
+        s.email = v.trim(); await this.plugin.saveSettings(); this.plugin.onCredentialsChanged();
+      }));
 
     new Setting(containerEl)
-      .setName("Client secret")
-      .setDesc("Your Google OAuth Web client secret (stored locally only).")
-      .addText((t) => { t.inputEl.type = "password"; t.setValue(s.clientSecret).onChange(async (v) => { s.clientSecret = v.trim(); await this.plugin.saveSettings(); }); });
+      .setName("MEGA password")
+      .setDesc("Stored locally in this vault's plugin data. 2FA accounts are not supported.")
+      .addText((t) => { t.inputEl.type = "password"; t.setValue(s.password).onChange(async (v) => {
+        s.password = v; await this.plugin.saveSettings(); this.plugin.onCredentialsChanged();
+      }); });
 
     new Setting(containerEl)
-      .setName("Redirect URI")
-      .setDesc("The static callback page URL registered in Google. Must match exactly.")
-      .addText((t) => t.setValue(s.redirectUri).onChange(async (v) => { s.redirectUri = v.trim(); await this.plugin.saveSettings(); }));
-
-    new Setting(containerEl)
-      .setName("Drive folder")
-      .setDesc("Folder path in your Drive to sync into (created if missing).")
+      .setName("MEGA folder")
+      .setDesc("Folder path in your MEGA drive to sync into (created if missing).")
       .addText((t) => t.setValue(s.rootFolder).onChange(async (v) => { s.rootFolder = v.trim() || "Obsidian/Vault"; await this.plugin.saveSettings(); }));
 
     new Setting(containerEl)
@@ -62,10 +62,9 @@ export class GSyncSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Account")
-      .setDesc(this.plugin.auth.isAuthed() ? "Connected to Google Drive." : "Not connected.")
-      .addButton((b) => b.setButtonText(this.plugin.auth.isAuthed() ? "Reconnect" : "Connect")
-        .onClick(() => this.plugin.startAuth()))
-      .addButton((b) => b.setButtonText("Sign out").onClick(async () => { await this.plugin.auth.signOut(); new Notice("Signed out of g-sync."); this.display(); }));
+      .setDesc(this.plugin.isAuthed() ? "Credentials saved." : "No credentials set.")
+      .addButton((b) => b.setButtonText("Test connection").onClick(() => this.plugin.testConnection()))
+      .addButton((b) => b.setButtonText("Sign out").onClick(async () => { await this.plugin.signOut(); new Notice("Signed out of g-sync."); this.display(); }));
 
     new Setting(containerEl)
       .setName("Sync now")
