@@ -72,7 +72,10 @@ export class MegaClient implements StorageProvider {
   async downloadFile(fileId: string): Promise<ArrayBuffer> {
     const n = await this.node(fileId);
     const buf = await n.downloadBuffer!();
-    return buf instanceof Uint8Array ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf;
+    if (buf instanceof Uint8Array) {
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+    }
+    return buf;
   }
 
   async deleteFile(fileId: string): Promise<void> {
