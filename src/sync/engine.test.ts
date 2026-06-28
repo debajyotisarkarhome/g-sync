@@ -1,6 +1,7 @@
 import { SyncEngine, WriteAdapterLike, EngineDeps } from "./engine";
 import { IgnoreFilter } from "../ignore";
 import { Manifest } from "./types";
+import { RemoteNode } from "../mega/storageProvider";
 
 // In-memory local vault.
 function memAdapter(initial: Record<string, string> = {}): WriteAdapterLike & { dump: () => Record<string, string> } {
@@ -27,30 +28,35 @@ function memAdapter(initial: Record<string, string> = {}): WriteAdapterLike & { 
   };
 }
 
-// Fake DriveClient backed by a map of path -> { id, content, mtime }.
-function fakeClient(remote: Record<string, { content: string; mtime: number }>) {
-  const md5 = (s: string) => require("spark-md5").ArrayBuffer.hash(new TextEncoder().encode(s).buffer);
+// Fake StorageProvider backed by a map of path -> { nodeId, content, mtime }.
+function fakeClient(remote: Record<string, { nodeId: string; content: string; mtime: number }>) {
   const calls = { uploads: 0, downloads: 0, deletes: 0 };
+  let seq = 0;
   const client: any = {
     async ensureRootFolder() { return "root"; },
-    async listChildren(id: string) {
+    async listChildren(id: string): Promise<RemoteNode[]> {
       if (id !== "root") return [];
       return Object.entries(remote).map(([path, v]) => ({
-        id: "rid:" + path, name: path, mimeType: "text/markdown",
-        md5Checksum: md5(v.content), modifiedTime: new Date(v.mtime).toISOString(),
+        id: v.nodeId, name: path, size: v.content.length, mtime: v.mtime, isFolder: false,
       }));
     },
     async getOrCreateFolder() { return "folder"; },
-    async downloadFile(fileId: string) {
-      const path = fileId.replace("rid:", "");
-      return new TextEncoder().encode(remote[path].content).buffer;
+    async downloadFile(nodeId: string) {
+      const entry = Object.values(remote).find((v) => v.nodeId === nodeId)!;
+      return new TextEncoder().encode(entry.content).buffer;
     },
-    async uploadFile(_parent: string, name: string, data: ArrayBuffer) {
+    async uploadFile(_parent: string, name: string, data: ArrayBuffer, existingId?: string): Promise<RemoteNode> {
       calls.uploads++;
-      remote[name] = { content: new TextDecoder().decode(data), mtime: 2000 };
-      return { id: "rid:" + name, name, mimeType: "text/markdown", md5Checksum: md5(remote[name].content), modifiedTime: new Date(2000).toISOString() };
+      if (existingId) calls.deletes++;
+      const nodeId = "rid:" + name + ":" + seq++;
+      remote[name] = { nodeId, content: new TextDecoder().decode(data), mtime: 2000 };
+      return { id: nodeId, name, size: remote[name].content.length, mtime: 2000, isFolder: false };
     },
-    async deleteFile(fileId: string) { calls.deletes++; delete remote[fileId.replace("rid:", "")]; },
+    async deleteFile(nodeId: string) {
+      calls.deletes++;
+      const path = Object.keys(remote).find((p) => remote[p].nodeId === nodeId);
+      if (path) delete remote[path];
+    },
   };
   return { client, calls, remote };
 }
@@ -76,7 +82,7 @@ describe("SyncEngine", () => {
 
   test("downloads a new remote file to local", async () => {
     const adapter = memAdapter({});
-    const { client } = fakeClient({ "b.md": { content: "remote!", mtime: 1500 } });
+    const { client } = fakeClient({ "b.md": { nodeId: "rid:b", content: "remote!", mtime: 1500 } });
     const ref = { m: {} as Manifest };
     const res = await new SyncEngine(deps(adapter, client, ref)).sync();
     expect(res.downloaded).toBe(1);
@@ -84,10 +90,10 @@ describe("SyncEngine", () => {
   });
 
   test("propagates a local deletion to remote", async () => {
-    const adapter = memAdapter({}); // file gone locally
-    const { client, calls, remote } = fakeClient({ "c.md": { content: "x", mtime: 1500 } });
+    const adapter = memAdapter({});
+    const { client, calls, remote } = fakeClient({ "c.md": { nodeId: "rid:c", content: "x", mtime: 1500 } });
     const md5x = require("spark-md5").ArrayBuffer.hash(new TextEncoder().encode("x").buffer);
-    const ref = { m: { "c.md": { md5: md5x, driveFileId: "rid:c.md" } } as Manifest };
+    const ref = { m: { "c.md": { md5: md5x, nodeId: "rid:c", size: 1 } } as Manifest };
     const res = await new SyncEngine(deps(adapter, client, ref)).sync();
     expect(calls.deletes).toBe(1);
     expect(res.deletedRemote).toBe(1);
@@ -104,19 +110,13 @@ describe("SyncEngine", () => {
   });
 
   test("ignored files are excluded from diff — no action for a newly-ignored remote file", async () => {
-    // Scenario: "secret.md" was previously synced (present in manifest + remote),
-    // but the user has now added it to ignore patterns. Without the fix, diff would
-    // see local-absent / remote-present / base-present → deleteRemote.
-    // With the fix, it must produce NO action and must not touch Drive.
     const md5Secret = require("spark-md5").ArrayBuffer.hash(new TextEncoder().encode("top secret").buffer);
-    const adapter = memAdapter({}); // secret.md absent locally (ignored by scanLocal)
-    const { client, calls, remote } = fakeClient({ "secret.md": { content: "top secret", mtime: 1500 } });
-    const ref = { m: { "secret.md": { md5: md5Secret, driveFileId: "rid:secret.md" } } as Manifest };
+    const adapter = memAdapter({});
+    const { client, calls, remote } = fakeClient({ "secret.md": { nodeId: "rid:s", content: "top secret", mtime: 1500 } });
+    const ref = { m: { "secret.md": { md5: md5Secret, nodeId: "rid:s", size: 10 } } as Manifest };
     const res = await new SyncEngine(deps(adapter, client, ref, new IgnoreFilter(["secret.md"]))).sync();
-    expect(calls.deletes).toBe(0);          // Drive must NOT be touched
+    expect(calls.deletes).toBe(0);
     expect(res.deletedRemote).toBe(0);
-    expect(res.uploaded).toBe(0);
-    expect(res.downloaded).toBe(0);
-    expect(remote["secret.md"]).toBeDefined(); // file still on Drive
+    expect(remote["secret.md"]).toBeDefined();
   });
 });

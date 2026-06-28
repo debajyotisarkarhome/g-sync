@@ -23,7 +23,7 @@ export async function scanLocal(adapter: VaultAdapterLike, ignore: IgnoreFilter)
       if (ignore.shouldIgnore(file)) continue;
       const data = await adapter.readBinary(file);
       const st = await adapter.stat(file);
-      out.set(file, { path: file, md5: md5Of(data), mtime: st?.mtime ?? 0 });
+      out.set(file, { path: file, md5: md5Of(data), mtime: st?.mtime ?? 0, size: st?.size ?? data.byteLength });
     }
     for (const folder of folders) {
       if (ignore.shouldIgnore(folder)) continue;

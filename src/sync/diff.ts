@@ -13,39 +13,34 @@ export function diff(
     const r = remote.get(path);
     const b = base[path];
 
-    const localChanged = l ? (!b || b.md5 !== l.md5) : !!b;   // changed/added, or deleted
-    const remoteChanged = r ? (!b || b.md5 !== r.md5) : !!b;
-
-    // Both present and identical content: nothing to do.
-    if (l && r && l.md5 === r.md5) continue;
+    // Local content tracked by md5; remote change tracked by nodeId (MEGA has no content hash).
+    const localChanged = l ? (!b || b.md5 !== l.md5) : !!b;
+    const remoteChanged = r ? (!b || b.nodeId !== r.nodeId) : !!b;
 
     if (l && r) {
-      // Both still exist but differ.
+      if (!localChanged && !remoteChanged) continue;
       if (localChanged && remoteChanged) {
-        // Conflict: last-write-wins (local wins ties).
-        actions.push({ type: l.mtime >= r.mtime ? "upload" : "download", path });
+        actions.push({ type: l.mtime >= r.mtime ? "upload" : "download", path }); // last-write-wins, local wins ties
       } else if (localChanged) {
         actions.push({ type: "upload", path });
-      } else if (remoteChanged) {
+      } else {
         actions.push({ type: "download", path });
       }
       continue;
     }
 
     if (l && !r) {
-      // Remote missing.
-      if (b && !localChanged) actions.push({ type: "deleteLocal", path }); // deleted remotely
-      else actions.push({ type: "upload", path }); // new local, or local edited while remote deleted -> keep local
+      if (b && !localChanged) actions.push({ type: "deleteLocal", path });   // deleted remotely
+      else actions.push({ type: "upload", path });                           // new local, or local edit beats remote delete
       continue;
     }
 
     if (!l && r) {
-      // Local missing.
       if (b && !remoteChanged) actions.push({ type: "deleteRemote", path }); // deleted locally
-      else actions.push({ type: "download", path }); // new remote, or remote edited while local deleted -> keep remote
+      else actions.push({ type: "download", path });                        // new remote, or remote change beats local delete
       continue;
     }
-    // !l && !r: both deleted -> nothing.
+    // !l && !r -> nothing
   }
 
   return actions;

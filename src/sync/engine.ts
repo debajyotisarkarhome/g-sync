@@ -1,10 +1,10 @@
 import { diff } from "./diff";
 import { applyActionToManifest } from "./manifest";
-import { scanLocal, VaultAdapterLike } from "./localScanner";
+import { scanLocal, VaultAdapterLike, md5Of } from "./localScanner";
 import { scanRemote } from "./remoteScanner";
-import { DriveClient } from "../drive/driveClient";
+import { StorageProvider } from "../mega/storageProvider";
 import { IgnoreFilter } from "../ignore";
-import { Action, Manifest } from "./types";
+import { Action, LocalEntry, Manifest } from "./types";
 
 export interface WriteAdapterLike extends VaultAdapterLike {
   writeBinary(path: string, data: ArrayBuffer): Promise<void>;
@@ -15,7 +15,7 @@ export interface WriteAdapterLike extends VaultAdapterLike {
 
 export interface EngineDeps {
   adapter: WriteAdapterLike;
-  client: DriveClient;
+  client: StorageProvider;
   ignore: IgnoreFilter;
   rootName: string;
   loadManifest: () => Manifest;
@@ -59,8 +59,8 @@ export class SyncEngine {
     const folderIds = remote.folderIds; // mutated as we create folders
 
     for (const action of actions) {
-      const newId = await this.apply(action, local, remote.files, folderIds, rootId);
-      manifest = applyActionToManifest(manifest, action, local, remote.files, newId);
+      const applied = await this.apply(action, local, remote.files, folderIds, rootId);
+      manifest = applyActionToManifest(manifest, action, local, remote.files, applied.nodeId, applied.md5);
       await saveManifest(manifest); // persist after EACH action -> resumable
       this.tally(res, action);
     }
@@ -93,36 +93,36 @@ export class SyncEngine {
 
   private async apply(
     action: Action,
-    local: Map<string, { md5: string; mtime: number; path: string }>,
-    remote: Map<string, { fileId: string }>,
+    local: Map<string, LocalEntry>,
+    remote: Map<string, { nodeId: string }>,
     folderIds: Map<string, string>,
     rootId: string
-  ): Promise<string | undefined> {
+  ): Promise<{ nodeId?: string; md5?: string }> {
     const { adapter, client } = this.deps;
     const { path } = action;
     switch (action.type) {
       case "upload": {
         const data = await adapter.readBinary(path);
         const parentId = await this.ensureRemoteFolder(parentDir(path), folderIds, rootId);
-        const existingId = remote.get(path)?.fileId;
+        const existingId = remote.get(path)?.nodeId;
         const file = await client.uploadFile(parentId, baseName(path), data, existingId);
-        return file.id;
+        return { nodeId: file.id };
       }
       case "download": {
         const r = remote.get(path)!;
-        const data = await client.downloadFile(r.fileId);
+        const data = await client.downloadFile(r.nodeId);
         await this.ensureLocalFolder(parentDir(path));
         await adapter.writeBinary(path, data);
-        return undefined;
+        return { md5: md5Of(data) };
       }
       case "deleteLocal": {
         if (await adapter.exists(path)) await adapter.remove(path);
-        return undefined;
+        return {};
       }
       case "deleteRemote": {
         const r = remote.get(path);
-        if (r) await client.deleteFile(r.fileId);
-        return undefined;
+        if (r) await client.deleteFile(r.nodeId);
+        return {};
       }
     }
   }

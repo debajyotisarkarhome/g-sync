@@ -1,17 +1,17 @@
 import { diff } from "./diff";
 import { LocalEntry, RemoteEntry, Manifest } from "./types";
 
-const L = (path: string, md5: string, mtime = 0): [string, LocalEntry] => [path, { path, md5, mtime }];
-const R = (path: string, md5: string, mtime = 0): [string, RemoteEntry] => [path, { path, fileId: "id:" + path, md5, mtime }];
+const L = (path: string, md5: string, mtime = 0): [string, LocalEntry] => [path, { path, md5, mtime, size: 1 }];
+const R = (path: string, nodeId: string, mtime = 0): [string, RemoteEntry] => [path, { path, nodeId, size: 1, mtime }];
+const base = (path: string, md5: string, nodeId: string): Manifest => ({ [path]: { md5, nodeId, size: 1 } });
 
-function run(local: [string, LocalEntry][], remote: [string, RemoteEntry][], base: Manifest) {
-  return diff(new Map(local), new Map(remote), base);
+function run(local: [string, LocalEntry][], remote: [string, RemoteEntry][], b: Manifest) {
+  return diff(new Map(local), new Map(remote), b);
 }
 
 describe("diff", () => {
   test("no changes -> no actions", () => {
-    const base: Manifest = { "a.md": { md5: "x", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "x")], [R("a.md", "x")], base)).toEqual([]);
+    expect(run([L("a.md", "x")], [R("a.md", "n1")], base("a.md", "x", "n1"))).toEqual([]);
   });
 
   test("new local file -> upload", () => {
@@ -19,64 +19,50 @@ describe("diff", () => {
   });
 
   test("new remote file -> download", () => {
-    expect(run([], [R("a.md", "x")], {})).toEqual([{ type: "download", path: "a.md" }]);
+    expect(run([], [R("a.md", "n1")], {})).toEqual([{ type: "download", path: "a.md" }]);
   });
 
-  test("local changed only -> upload", () => {
-    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "new")], [R("a.md", "old")], base)).toEqual([{ type: "upload", path: "a.md" }]);
+  test("local changed only (md5 differs) -> upload", () => {
+    expect(run([L("a.md", "new")], [R("a.md", "n1")], base("a.md", "old", "n1"))).toEqual([{ type: "upload", path: "a.md" }]);
   });
 
-  test("remote changed only -> download", () => {
-    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "old")], [R("a.md", "new")], base)).toEqual([{ type: "download", path: "a.md" }]);
+  test("remote changed only (nodeId differs) -> download", () => {
+    expect(run([L("a.md", "old")], [R("a.md", "n2")], base("a.md", "old", "n1"))).toEqual([{ type: "download", path: "a.md" }]);
   });
 
-  test("deleted locally (in base, gone local) -> deleteRemote", () => {
-    const base: Manifest = { "a.md": { md5: "x", driveFileId: "id:a.md" } };
-    expect(run([], [R("a.md", "x")], base)).toEqual([{ type: "deleteRemote", path: "a.md" }]);
+  test("deleted locally -> deleteRemote", () => {
+    expect(run([], [R("a.md", "n1")], base("a.md", "x", "n1"))).toEqual([{ type: "deleteRemote", path: "a.md" }]);
   });
 
-  test("deleted remotely (in base, gone remote) -> deleteLocal", () => {
-    const base: Manifest = { "a.md": { md5: "x", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "x")], [], base)).toEqual([{ type: "deleteLocal", path: "a.md" }]);
+  test("deleted remotely -> deleteLocal", () => {
+    expect(run([L("a.md", "x")], [], base("a.md", "x", "n1"))).toEqual([{ type: "deleteLocal", path: "a.md" }]);
   });
 
-  test("local edited while remote deleted -> upload (keep edit)", () => {
-    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "new")], [], base)).toEqual([{ type: "upload", path: "a.md" }]);
+  test("local edited while remote deleted -> upload", () => {
+    expect(run([L("a.md", "new")], [], base("a.md", "old", "n1"))).toEqual([{ type: "upload", path: "a.md" }]);
   });
 
-  test("remote edited while local deleted -> download (keep edit)", () => {
-    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
-    expect(run([], [R("a.md", "new")], base)).toEqual([{ type: "download", path: "a.md" }]);
+  test("remote replaced while local deleted -> download", () => {
+    expect(run([], [R("a.md", "n2")], base("a.md", "old", "n1"))).toEqual([{ type: "download", path: "a.md" }]);
   });
 
   test("conflict, local newer -> upload", () => {
-    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "lnew", 200)], [R("a.md", "rnew", 100)], base)).toEqual([{ type: "upload", path: "a.md" }]);
+    expect(run([L("a.md", "lnew", 200)], [R("a.md", "n2", 100)], base("a.md", "old", "n1"))).toEqual([{ type: "upload", path: "a.md" }]);
   });
 
   test("conflict, remote newer -> download", () => {
-    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "lnew", 100)], [R("a.md", "rnew", 200)], base)).toEqual([{ type: "download", path: "a.md" }]);
+    expect(run([L("a.md", "lnew", 100)], [R("a.md", "n2", 200)], base("a.md", "old", "n1"))).toEqual([{ type: "download", path: "a.md" }]);
   });
 
   test("conflict, equal mtime -> upload (local wins tie)", () => {
-    const base: Manifest = { "a.md": { md5: "old", driveFileId: "id:a.md" } };
-    expect(run([L("a.md", "lnew", 100)], [R("a.md", "rnew", 100)], base)).toEqual([{ type: "upload", path: "a.md" }]);
+    expect(run([L("a.md", "lnew", 100)], [R("a.md", "n2", 100)], base("a.md", "old", "n1"))).toEqual([{ type: "upload", path: "a.md" }]);
   });
 
   test("both deleted -> no action", () => {
-    const base: Manifest = { "a.md": { md5: "x", driveFileId: "id:a.md" } };
-    expect(run([], [], base)).toEqual([]);
+    expect(run([], [], base("a.md", "x", "n1"))).toEqual([]);
   });
 
-  test("same new file on both with identical content -> no action", () => {
-    expect(run([L("a.md", "x")], [R("a.md", "x")], {})).toEqual([]);
-  });
-
-  test("same new file on both, different content -> conflict resolved by mtime", () => {
-    expect(run([L("a.md", "lx", 50)], [R("a.md", "rx", 90)], {})).toEqual([{ type: "download", path: "a.md" }]);
+  test("same new file on both, no base -> conflict resolved by mtime (remote newer -> download)", () => {
+    expect(run([L("a.md", "lx", 50)], [R("a.md", "n1", 90)], {})).toEqual([{ type: "download", path: "a.md" }]);
   });
 });

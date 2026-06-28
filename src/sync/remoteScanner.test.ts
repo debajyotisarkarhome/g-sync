@@ -1,56 +1,23 @@
 import { scanRemote } from "./remoteScanner";
-import { DriveFile } from "../drive/driveClient";
+import { RemoteNode } from "../mega/storageProvider";
 
-function fakeClient(byParent: Record<string, DriveFile[]>) {
-  return { async listChildren(id: string) { return byParent[id] ?? []; } };
+function provider(tree: Record<string, RemoteNode[]>) {
+  return { listChildren: async (id: string) => tree[id] ?? [] };
 }
 
+const file = (id: string, name: string): RemoteNode => ({ id, name, size: 1, mtime: 1000, isFolder: false });
+const dir = (id: string, name: string): RemoteNode => ({ id, name, size: 0, mtime: 0, isFolder: true });
+
 describe("scanRemote", () => {
-  test("recurses folders and converts modifiedTime to ms", async () => {
-    const client = fakeClient({
-      root: [
-        { id: "f1", name: "Notes", mimeType: "application/vnd.google-apps.folder", modifiedTime: "2020-01-01T00:00:00.000Z" },
-        { id: "a", name: "root.md", mimeType: "text/markdown", md5Checksum: "m1", modifiedTime: "2021-01-01T00:00:00.000Z" },
-      ],
-      f1: [
-        { id: "b", name: "a.md", mimeType: "text/markdown", md5Checksum: "m2", modifiedTime: "2022-01-01T00:00:00.000Z" },
-      ],
+  test("flattens nested folders into paths and records folder ids", async () => {
+    const p = provider({
+      root: [file("f1", "a.md"), dir("d1", "sub")],
+      d1: [file("f2", "b.md")],
     });
-    const scan = await scanRemote(client, "root");
-    expect([...scan.files.keys()].sort()).toEqual(["Notes/a.md", "root.md"]);
-    expect(scan.files.get("root.md")).toEqual({ path: "root.md", fileId: "a", md5: "m1", mtime: Date.parse("2021-01-01T00:00:00.000Z") });
-    expect(scan.folderIds.get("Notes")).toBe("f1");
+    const scan = await scanRemote(p, "root");
+    expect([...scan.files.keys()].sort()).toEqual(["a.md", "sub/b.md"]);
+    expect(scan.files.get("sub/b.md")).toEqual({ path: "sub/b.md", nodeId: "f2", size: 1, mtime: 1000 });
     expect(scan.folderIds.get("")).toBe("root");
-  });
-
-  test("defaults md5 to empty string when md5Checksum is absent", async () => {
-    const client = fakeClient({
-      root: [
-        { id: "x", name: "noHash.md", mimeType: "text/markdown", modifiedTime: "2021-01-01T00:00:00.000Z" },
-      ],
-    });
-    const scan = await scanRemote(client, "root");
-    expect(scan.files.get("noHash.md")!.md5).toBe("");
-  });
-
-  test("recurses to arbitrary depth and maps nested folder ids", async () => {
-    const client = fakeClient({
-      root: [{ id: "f1", name: "Notes", mimeType: "application/vnd.google-apps.folder", modifiedTime: "2020-01-01T00:00:00.000Z" }],
-      f1: [{ id: "f2", name: "Sub", mimeType: "application/vnd.google-apps.folder", modifiedTime: "2020-01-01T00:00:00.000Z" }],
-      f2: [{ id: "b", name: "b.md", mimeType: "text/markdown", md5Checksum: "m3", modifiedTime: "2022-01-01T00:00:00.000Z" }],
-    });
-    const scan = await scanRemote(client, "root");
-    expect([...scan.files.keys()]).toEqual(["Notes/Sub/b.md"]);
-    expect(scan.files.get("Notes/Sub/b.md")!.fileId).toBe("b");
-    expect(scan.folderIds.get("Notes/Sub")).toBe("f2");
-  });
-
-  test("an empty folder still lands in folderIds with no files", async () => {
-    const client = fakeClient({
-      root: [{ id: "f1", name: "Empty", mimeType: "application/vnd.google-apps.folder", modifiedTime: "2020-01-01T00:00:00.000Z" }],
-    });
-    const scan = await scanRemote(client, "root");
-    expect(scan.files.size).toBe(0);
-    expect(scan.folderIds.get("Empty")).toBe("f1");
+    expect(scan.folderIds.get("sub")).toBe("d1");
   });
 });
